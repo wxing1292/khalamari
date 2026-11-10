@@ -256,7 +256,8 @@ impl Shape {
     pub fn validate(self, config: Config) {
         config.validate();
         assert!(self.num_total_tokens > 0);
-        assert!(self.num_total_q_token_tiles > 0 && self.num_total_q_token_tiles <= self.num_total_tokens);
+        // Replay can pad the Q-token tile count independently of the token count.
+        assert!(self.num_total_q_token_tiles > 0);
         assert!(self.num_total_sdpa_map_task_templates >= self.num_total_q_token_tiles);
         assert_u32_index_domain(
             self.num_q_token_range_values(),
