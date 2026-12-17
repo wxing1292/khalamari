@@ -288,7 +288,7 @@ impl Qwen3xGDNWeights {
             core.v_head_dim * Dtype::Bfloat16.item_size(),
         )?;
         let a_log = remove_tensor(tensors, &bindings.a_log)?
-            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_dtype(safetensors::Dtype::BF16)?
             .into_data();
         let dt_bias = remove_tensor(tensors, &bindings.dt_bias)?
             .expect_dtype(safetensors::Dtype::BF16)?
