@@ -166,8 +166,12 @@ fn remove_affine(
     let config = layout.config(output_dim, input_dim, Dtype::Bfloat16);
     let weight = remove_quant_weight(tensors, &bindings.weight)?;
     let tensor_dtype = affine_parameter_safetensors_dtype(layout.scale_bias_dtype);
-    let scales = remove_tensor(tensors, &bindings.scales, tensor_dtype)?.into_data();
-    let biases = remove_tensor(tensors, &bindings.biases, tensor_dtype)?.into_data();
+    let scales = remove_tensor(tensors, &bindings.scales)?
+        .expect_dtype(tensor_dtype)?
+        .into_data();
+    let biases = remove_tensor(tensors, &bindings.biases)?
+        .expect_dtype(tensor_dtype)?
+        .into_data();
     validate_len(
         &format!("{} weight", bindings.weight),
         weight.len(),

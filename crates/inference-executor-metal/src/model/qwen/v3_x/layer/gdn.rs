@@ -194,14 +194,30 @@ impl Qwen3xGDNWeights {
         let a_weight = remove_quant_weight(tensors, &bindings.a.weight)?;
         let b_weight = remove_quant_weight(tensors, &bindings.b.weight)?;
         let z_weight = remove_quant_weight(tensors, &bindings.z.weight)?;
-        let qkv_scales = remove_tensor(tensors, &bindings.qkv.scales, safetensors::Dtype::BF16)?.into_data();
-        let a_scales = remove_tensor(tensors, &bindings.a.scales, safetensors::Dtype::BF16)?.into_data();
-        let b_scales = remove_tensor(tensors, &bindings.b.scales, safetensors::Dtype::BF16)?.into_data();
-        let z_scales = remove_tensor(tensors, &bindings.z.scales, safetensors::Dtype::BF16)?.into_data();
-        let qkv_biases = remove_tensor(tensors, &bindings.qkv.biases, safetensors::Dtype::BF16)?.into_data();
-        let a_biases = remove_tensor(tensors, &bindings.a.biases, safetensors::Dtype::BF16)?.into_data();
-        let b_biases = remove_tensor(tensors, &bindings.b.biases, safetensors::Dtype::BF16)?.into_data();
-        let z_biases = remove_tensor(tensors, &bindings.z.biases, safetensors::Dtype::BF16)?.into_data();
+        let qkv_scales = remove_tensor(tensors, &bindings.qkv.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let a_scales = remove_tensor(tensors, &bindings.a.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let b_scales = remove_tensor(tensors, &bindings.b.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let z_scales = remove_tensor(tensors, &bindings.z.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let qkv_biases = remove_tensor(tensors, &bindings.qkv.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let a_biases = remove_tensor(tensors, &bindings.a.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let b_biases = remove_tensor(tensors, &bindings.b.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let z_biases = remove_tensor(tensors, &bindings.z.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         let qkvabz_weight = concat_bytes(&[&qkv_weight, &a_weight, &b_weight, &z_weight]);
         let qkvabz_scales = concat_bytes(&[&qkv_scales, &a_scales, &b_scales, &z_scales]);
         let qkvabz_biases = concat_bytes(&[&qkv_biases, &a_biases, &b_biases, &z_biases]);
@@ -237,8 +253,12 @@ impl Qwen3xGDNWeights {
             metal.output_scale_bias_dtype,
         );
         let output_weight = remove_quant_weight(tensors, &bindings.output.weight)?;
-        let output_scales = remove_tensor(tensors, &bindings.output.scales, safetensors::Dtype::BF16)?.into_data();
-        let output_biases = remove_tensor(tensors, &bindings.output.biases, safetensors::Dtype::BF16)?.into_data();
+        let output_scales = remove_tensor(tensors, &bindings.output.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let output_biases = remove_tensor(tensors, &bindings.output.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         validate_len("GDN output weight", output_weight.len(), output_config.weight_bytes())?;
         validate_len(
             "GDN output scales",
@@ -251,20 +271,28 @@ impl Qwen3xGDNWeights {
             output_config.scale_or_bias_bytes(),
         )?;
 
-        let conv_weight = remove_tensor(tensors, &bindings.conv_weight, safetensors::Dtype::BF16)?.into_data();
+        let conv_weight = remove_tensor(tensors, &bindings.conv_weight)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         validate_len(
             "GDN conv weight",
             conv_weight.len(),
             core.qkv_dim() * core.conv_kernel_size * Dtype::Bfloat16.item_size(),
         )?;
-        let norm_weight = remove_tensor(tensors, &bindings.norm_weight, safetensors::Dtype::BF16)?.into_data();
+        let norm_weight = remove_tensor(tensors, &bindings.norm_weight)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         validate_len(
             "GDN norm weight",
             norm_weight.len(),
             core.v_head_dim * Dtype::Bfloat16.item_size(),
         )?;
-        let a_log = remove_tensor(tensors, &bindings.a_log, safetensors::Dtype::BF16)?.into_data();
-        let dt_bias = remove_tensor(tensors, &bindings.dt_bias, safetensors::Dtype::BF16)?.into_data();
+        let a_log = remove_tensor(tensors, &bindings.a_log)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let dt_bias = remove_tensor(tensors, &bindings.dt_bias)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         validate_len("GDN A_log", a_log.len(), core.num_v_heads * Dtype::Bfloat16.item_size())?;
         validate_len(
             "GDN dt_bias",

@@ -259,8 +259,12 @@ impl Qwen3xDFlash2Output {
         ])?;
         let weight = remove_quant_weight(&mut tensors, &bindings.hidden_projection.weight)?;
         let scale_bias_dtype = affine_parameter_safetensors_dtype(self.hidden_projection_config.scale_bias_dtype);
-        let scales = remove_tensor(&mut tensors, &bindings.hidden_projection.scales, scale_bias_dtype)?.into_data();
-        let biases = remove_tensor(&mut tensors, &bindings.hidden_projection.biases, scale_bias_dtype)?.into_data();
+        let scales = remove_tensor(&mut tensors, &bindings.hidden_projection.scales)?
+            .expect_dtype(scale_bias_dtype)?
+            .into_data();
+        let biases = remove_tensor(&mut tensors, &bindings.hidden_projection.biases)?
+            .expect_dtype(scale_bias_dtype)?
+            .into_data();
         validate_len(
             "Qwen3x DFlash2 selector hidden-projection weight",
             weight.len(),

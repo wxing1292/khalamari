@@ -222,9 +222,15 @@ impl UnembedWeights {
             bindings.scales.as_str(),
             bindings.biases.as_str(),
         ])?;
-        let weight = remove_tensor(&mut tensors, &bindings.weight, safetensors::Dtype::U32)?.into_data();
-        let scales = remove_tensor(&mut tensors, &bindings.scales, safetensors::Dtype::BF16)?.into_data();
-        let biases = remove_tensor(&mut tensors, &bindings.biases, safetensors::Dtype::BF16)?.into_data();
+        let weight = remove_tensor(&mut tensors, &bindings.weight)?
+            .expect_dtype(safetensors::Dtype::U32)?
+            .into_data();
+        let scales = remove_tensor(&mut tensors, &bindings.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let biases = remove_tensor(&mut tensors, &bindings.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         validate_len("unembed weight", weight.len(), config.weight_bytes())?;
         validate_len("unembed scales", scales.len(), config.scale_or_bias_bytes())?;
         validate_len("unembed biases", biases.len(), config.scale_or_bias_bytes())?;

@@ -173,10 +173,16 @@ impl QuantizedEmbeddingWeights {
             bindings.scales.as_str(),
             bindings.biases.as_str(),
         ])?;
-        let weight = remove_tensor(&mut tensors, &bindings.weight, safetensors::Dtype::U32)?.into_data();
+        let weight = remove_tensor(&mut tensors, &bindings.weight)?
+            .expect_dtype(safetensors::Dtype::U32)?
+            .into_data();
         let scale_bias_dtype = safetensors_dtype(config.scale_bias_dtype);
-        let scales = remove_tensor(&mut tensors, &bindings.scales, scale_bias_dtype)?.into_data();
-        let biases = remove_tensor(&mut tensors, &bindings.biases, scale_bias_dtype)?.into_data();
+        let scales = remove_tensor(&mut tensors, &bindings.scales)?
+            .expect_dtype(scale_bias_dtype)?
+            .into_data();
+        let biases = remove_tensor(&mut tensors, &bindings.biases)?
+            .expect_dtype(scale_bias_dtype)?
+            .into_data();
         validate_len("embed weight", weight.len(), config.weight_bytes())?;
         validate_len(
             "embed scales",

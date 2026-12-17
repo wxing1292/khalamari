@@ -136,13 +136,25 @@ impl DenseMLPWeightBuffers {
         let up_weight = remove_quant_weight(tensors, &bindings.up.weight)?;
         let gate_up_dtype = safetensors_dtype(metal.gate_up.scale_bias_dtype);
         let down_dtype = safetensors_dtype(metal.down.scale_bias_dtype);
-        let gate_scales = remove_tensor(tensors, &bindings.gate.scales, gate_up_dtype)?.into_data();
-        let up_scales = remove_tensor(tensors, &bindings.up.scales, gate_up_dtype)?.into_data();
-        let gate_biases = remove_tensor(tensors, &bindings.gate.biases, gate_up_dtype)?.into_data();
-        let up_biases = remove_tensor(tensors, &bindings.up.biases, gate_up_dtype)?.into_data();
+        let gate_scales = remove_tensor(tensors, &bindings.gate.scales)?
+            .expect_dtype(gate_up_dtype)?
+            .into_data();
+        let up_scales = remove_tensor(tensors, &bindings.up.scales)?
+            .expect_dtype(gate_up_dtype)?
+            .into_data();
+        let gate_biases = remove_tensor(tensors, &bindings.gate.biases)?
+            .expect_dtype(gate_up_dtype)?
+            .into_data();
+        let up_biases = remove_tensor(tensors, &bindings.up.biases)?
+            .expect_dtype(gate_up_dtype)?
+            .into_data();
         let down_weight = remove_quant_weight(tensors, &bindings.down.weight)?;
-        let down_scales = remove_tensor(tensors, &bindings.down.scales, down_dtype)?.into_data();
-        let down_biases = remove_tensor(tensors, &bindings.down.biases, down_dtype)?.into_data();
+        let down_scales = remove_tensor(tensors, &bindings.down.scales)?
+            .expect_dtype(down_dtype)?
+            .into_data();
+        let down_biases = remove_tensor(tensors, &bindings.down.biases)?
+            .expect_dtype(down_dtype)?
+            .into_data();
 
         let config = inference_backend_metal::components::dense_mlp::Config {
             hidden_dim: to_u32("dense hidden_dim", core.hidden_dim)?,
