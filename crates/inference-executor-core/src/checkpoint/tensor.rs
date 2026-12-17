@@ -61,15 +61,10 @@ impl TensorBytes {
     }
 }
 
-pub fn remove_tensor(
-    tensors: &mut TensorMap,
-    name: &str,
-    expected_dtype: safetensors::Dtype,
-) -> Result<TensorBytes, ModelExecutorError> {
+pub fn remove_tensor(tensors: &mut TensorMap, name: &str) -> Result<TensorBytes, ModelExecutorError> {
     tensors
         .remove(name)
-        .ok_or_else(|| ModelExecutorError::custom(format!("missing loaded tensor {name:?}")))?
-        .expect_dtype(expected_dtype)
+        .ok_or_else(|| ModelExecutorError::custom(format!("missing loaded tensor {name:?}")))
 }
 
 #[cfg(test)]
@@ -88,7 +83,7 @@ mod tests {
             },
         )]);
 
-        let tensor = remove_tensor(&mut tensors, "layers.0.weight", safetensors::Dtype::BF16).unwrap();
+        let tensor = remove_tensor(&mut tensors, "layers.0.weight").unwrap();
 
         assert_eq!(tensor.name(), "layers.0.weight");
         assert_eq!(tensor.shape(), [2, 3]);
@@ -107,7 +102,9 @@ mod tests {
             },
         )]);
 
-        let error = match remove_tensor(&mut tensors, "weight", safetensors::Dtype::BF16) {
+        let error = match remove_tensor(&mut tensors, "weight")
+            .and_then(|tensor| tensor.expect_dtype(safetensors::Dtype::BF16))
+        {
             Ok(_) => panic!("dtype mismatch must fail"),
             Err(error) => error,
         };

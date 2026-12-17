@@ -157,8 +157,12 @@ impl Qwen3xDFlash2MainFeatureProjector {
         let mut tensors = store.load_tensors(tensor_names)?;
         let weight = remove_quant_weight(&mut tensors, &bindings.fc.weight)?;
         let scale_bias_dtype = affine_parameter_safetensors_dtype(self.fc_config.scale_bias_dtype);
-        let scales = remove_tensor(&mut tensors, &bindings.fc.scales, scale_bias_dtype)?.into_data();
-        let biases = remove_tensor(&mut tensors, &bindings.fc.biases, scale_bias_dtype)?.into_data();
+        let scales = remove_tensor(&mut tensors, &bindings.fc.scales)?
+            .expect_dtype(scale_bias_dtype)?
+            .into_data();
+        let biases = remove_tensor(&mut tensors, &bindings.fc.biases)?
+            .expect_dtype(scale_bias_dtype)?
+            .into_data();
         validate_len(
             "Qwen3 DFlash2 Main FC weight",
             weight.len(),

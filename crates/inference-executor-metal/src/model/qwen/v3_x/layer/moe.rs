@@ -188,8 +188,12 @@ impl Qwen3xMoEWeights {
             metal.io_dtype,
         );
         let router_weight = remove_quant_weight(tensors, &bindings.router.weight)?;
-        let router_scales = remove_tensor(tensors, &bindings.router.scales, safetensors::Dtype::BF16)?.into_data();
-        let router_biases = remove_tensor(tensors, &bindings.router.biases, safetensors::Dtype::BF16)?.into_data();
+        let router_scales = remove_tensor(tensors, &bindings.router.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let router_biases = remove_tensor(tensors, &bindings.router.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         validate_len(
             "sparse router weight",
             router_weight.len(),
@@ -226,8 +230,12 @@ impl Qwen3xMoEWeights {
                 metal.io_dtype,
             );
             let gate_weight = remove_quant_weight(tensors, &gate_bindings.weight)?;
-            let gate_scales = remove_tensor(tensors, &gate_bindings.scales, safetensors::Dtype::BF16)?.into_data();
-            let gate_biases = remove_tensor(tensors, &gate_bindings.biases, safetensors::Dtype::BF16)?.into_data();
+            let gate_scales = remove_tensor(tensors, &gate_bindings.scales)?
+                .expect_dtype(safetensors::Dtype::BF16)?
+                .into_data();
+            let gate_biases = remove_tensor(tensors, &gate_bindings.biases)?
+                .expect_dtype(safetensors::Dtype::BF16)?
+                .into_data();
             validate_len(
                 "sparse shared expert gate weight",
                 gate_weight.len(),
@@ -301,14 +309,26 @@ impl Qwen3xSparseExpertWeights {
         let expert_gate_layout = sparse_affine_layout(core.num_experts, core.intermediate_dim, core.hidden_dim, metal);
         let expert_down_layout = sparse_affine_layout(core.num_experts, core.hidden_dim, core.intermediate_dim, metal);
         let gate_weight = remove_quant_weight(tensors, &bindings.gate.weight)?;
-        let gate_scales = remove_tensor(tensors, &bindings.gate.scales, safetensors::Dtype::BF16)?.into_data();
-        let gate_biases = remove_tensor(tensors, &bindings.gate.biases, safetensors::Dtype::BF16)?.into_data();
+        let gate_scales = remove_tensor(tensors, &bindings.gate.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let gate_biases = remove_tensor(tensors, &bindings.gate.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         let up_weight = remove_quant_weight(tensors, &bindings.up.weight)?;
-        let up_scales = remove_tensor(tensors, &bindings.up.scales, safetensors::Dtype::BF16)?.into_data();
-        let up_biases = remove_tensor(tensors, &bindings.up.biases, safetensors::Dtype::BF16)?.into_data();
+        let up_scales = remove_tensor(tensors, &bindings.up.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let up_biases = remove_tensor(tensors, &bindings.up.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         let down_weight = remove_quant_weight(tensors, &bindings.down.weight)?;
-        let down_scales = remove_tensor(tensors, &bindings.down.scales, safetensors::Dtype::BF16)?.into_data();
-        let down_biases = remove_tensor(tensors, &bindings.down.biases, safetensors::Dtype::BF16)?.into_data();
+        let down_scales = remove_tensor(tensors, &bindings.down.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let down_biases = remove_tensor(tensors, &bindings.down.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         validate_len(
             "sparse expert gate weight",
             gate_weight.len(),

@@ -16,7 +16,9 @@ pub fn quant_weight(store: &mut SafeTensorStore, name: &str) -> Result<Vec<u8>, 
 }
 
 pub fn remove_quant_weight(tensors: &mut TensorMap, name: &str) -> Result<Vec<u8>, ModelExecutorError> {
-    Ok(remove_tensor(tensors, name, safetensors::Dtype::U32)?.into_data())
+    Ok(remove_tensor(tensors, name)?
+        .expect_dtype(safetensors::Dtype::U32)?
+        .into_data())
 }
 
 pub fn affine_parameter_safetensors_dtype(dtype: Dtype) -> safetensors::Dtype {
@@ -59,7 +61,7 @@ pub fn remove_norm_weight(
         Dtype::Float32 => safetensors::Dtype::F32,
         dtype => panic!("unsupported norm weight dtype {dtype:?}"),
     };
-    let data = remove_tensor(tensors, name, dtype)?;
+    let data = remove_tensor(tensors, name)?.expect_dtype(dtype)?;
     validate_shape(name, data.shape(), expected_shape)?;
     Ok(Buffer::from_slice(device, data.data()))
 }

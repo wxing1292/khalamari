@@ -122,13 +122,17 @@ impl Qwen3xDFlash2Conv {
         let mut names = Vec::new();
         bindings.push_tensor_names(&mut names);
         let mut tensors = store.load_tensors(names)?;
-        let base = remove_tensor(&mut tensors, &bindings.base_kernel, safetensors::Dtype::BF16)?.into_data();
+        let base = remove_tensor(&mut tensors, &bindings.base_kernel)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         let projection_weight = remove_quant_weight(&mut tensors, &bindings.kernel_projection.weight)?;
         let scale_bias_dtype = affine_parameter_safetensors_dtype(self.projection_config.scale_bias_dtype);
-        let projection_scales =
-            remove_tensor(&mut tensors, &bindings.kernel_projection.scales, scale_bias_dtype)?.into_data();
-        let projection_biases =
-            remove_tensor(&mut tensors, &bindings.kernel_projection.biases, scale_bias_dtype)?.into_data();
+        let projection_scales = remove_tensor(&mut tensors, &bindings.kernel_projection.scales)?
+            .expect_dtype(scale_bias_dtype)?
+            .into_data();
+        let projection_biases = remove_tensor(&mut tensors, &bindings.kernel_projection.biases)?
+            .expect_dtype(scale_bias_dtype)?
+            .into_data();
         validate_len(
             "Qwen3x DFlash2 convolution base",
             base.len(),

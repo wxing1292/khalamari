@@ -337,8 +337,12 @@ impl Qwen35MTPEmbedWeights {
             scale_bias_dtype: Dtype::Bfloat16,
         };
         let fc_weight = remove_quant_weight(&mut tensors, &bindings.projection.weight)?;
-        let fc_scales = remove_tensor(&mut tensors, &bindings.projection.scales, safetensors::Dtype::BF16)?.into_data();
-        let fc_biases = remove_tensor(&mut tensors, &bindings.projection.biases, safetensors::Dtype::BF16)?.into_data();
+        let fc_scales = remove_tensor(&mut tensors, &bindings.projection.scales)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
+        let fc_biases = remove_tensor(&mut tensors, &bindings.projection.biases)?
+            .expect_dtype(safetensors::Dtype::BF16)?
+            .into_data();
         validate_len("MTP fc weight", fc_weight.len(), fc_config.weight_bytes())?;
         validate_len("MTP fc scales", fc_scales.len(), fc_config.scale_or_bias_bytes())?;
         validate_len("MTP fc biases", fc_biases.len(), fc_config.scale_or_bias_bytes())?;
