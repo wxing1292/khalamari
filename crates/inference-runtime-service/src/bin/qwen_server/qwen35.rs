@@ -3,47 +3,26 @@ use std::sync::Arc;
 use clap::Parser;
 use inference_executor_core::model::ReplayableDecoderModel;
 use inference_executor_core::model::qwen::v3_5::Qwen35ModelConfig;
-use inference_executor_core::model::qwen::v3_5::init_qwen35_model_config;
-use inference_executor_core::model::qwen::v3_x::dflash2::init_qwen3x_dflash2_config;
 use inference_executor_metal::model::qwen::v3_5::executor::Qwen35Executor;
 use inference_executor_metal::model::qwen::v3_5::executor::Qwen35ExecutorConfig;
-use inference_executor_metal::model::qwen::v3_5::executor::init_qwen_3_5_model;
-use inference_executor_metal::model::qwen::v3_5::executor::init_qwen_3_5_model_with_dflash2;
-use inference_executor_metal::model::qwen::v3_5::executor::init_qwen_3_5_model_with_mtp;
 use inference_runtime_core::Result;
 use inference_runtime_core::config::CacheLaneRuntimeConfig;
 use inference_runtime_core::config::RuntimeConfig;
 use inference_runtime_core::log_err_internal;
-use inference_runtime_core::log_err_unavailable;
-use inference_runtime_core::log_info_invalid_argument;
 use inference_runtime_core::runtime::resource::processor::ResourceProcessors;
 use inference_runtime_launcher::args::Qwen35Args;
 
-use crate::codec::qwen::QwenCodec;
 use crate::executor::ReplayableModelExecutors;
 use crate::qwen_server::config::Qwen35Config;
 use crate::qwen_server::config::Qwen35ModelMode;
+use crate::qwen_server::loader;
+use crate::qwen_server::loader::qwen35::ModelKind;
 use crate::qwen_server::sizing::block_cache_capacity;
 use crate::qwen_server::sizing::context_window;
 use crate::rpc::RPCService;
 use crate::runtime::serve_replay_model;
 
 const TOKENS_PER_CACHE_BLOCK: usize = 2048;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ModelKind {
-    Dense,
-    Sparse,
-}
-
-impl ModelKind {
-    fn label(self) -> &'static str {
-        match self {
-            ModelKind::Dense => "qwen3.5 dense 27B",
-            ModelKind::Sparse => "qwen3.5 sparse 35B-A3B",
-        }
-    }
-}
 
 pub fn run_dense<const L: usize>() {
     run_worker::<L>(ModelKind::Dense, Qwen35Args::parse());
@@ -71,21 +50,17 @@ fn run_service<const L: usize>(kind: ModelKind, args: Qwen35Args) -> Result<()> 
     config.telemetry_config().init();
     let startup_span = tracing::info_span!("qwen-startup", model = kind.label()).entered();
 
-    let model_config = load_model_config(config.hf_model_dir())?;
-    validate_checkpoint_kind(kind, &model_config)?;
-    tracing::info!("loading Qwen codec");
-    let qwen_codec = Arc::new(QwenCodec::load(config.hf_model_dir()).map_err(|error| {
-        log_err_unavailable!("unable to load Qwen codec from {:?}: {error}", config.hf_model_dir())
-    })?);
-    tracing::info!("Qwen codec loaded");
     let scheduler_config = config.scheduler_config();
     let num_cache_pages = config.num_cache_pages();
     let max_running_requests = config.max_running_requests();
-
-    tracing::info!("initializing model executor");
-    let model = build_model(
+    let loader::qwen35::Model {
+        model_config,
+        codec,
+        executor: model,
+    } = loader::qwen35::load(
         kind,
-        &config,
+        config.hf_model_dir(),
+        config.model_mode(),
         Qwen35ExecutorConfig {
             max_requests: max_running_requests,
             max_tokens: scheduler_config.max_tokens,
@@ -94,7 +69,6 @@ fn run_service<const L: usize>(kind: ModelKind, args: Qwen35Args) -> Result<()> 
             num_tokens_per_block: TOKENS_PER_CACHE_BLOCK,
         },
     )?;
-    tracing::info!("model executor initialized");
 
     let runtime_config = build_runtime_config(&config, &model_config, &model)?;
     let num_spec_tokens = model.num_spec_tokens();
@@ -132,29 +106,12 @@ fn run_service<const L: usize>(kind: ModelKind, args: Qwen35Args) -> Result<()> 
     serve_replay_model::<TOKENS_PER_CACHE_BLOCK, L, _>(
         config.grpc_listen_addr(),
         config.http_listen_addr(),
-        RPCService::Messages(qwen_codec),
+        RPCService::Messages(codec),
         Arc::new(ResourceProcessors::new()),
         runtime_config,
         scheduler_config,
         ReplayableModelExecutors::new(model, vec![]),
     )
-}
-
-fn validate_checkpoint_kind(kind: ModelKind, model_config: &Qwen35ModelConfig) -> Result<()> {
-    let num_experts = model_config.text_config.num_experts;
-    match kind {
-        ModelKind::Dense if num_experts != 0 => {
-            Err(log_info_invalid_argument!(
-                "qwen3_5_dense expects a dense checkpoint, got num_experts={num_experts}"
-            ))
-        },
-        ModelKind::Sparse if num_experts == 0 => {
-            Err(log_info_invalid_argument!(
-                "qwen3_5_sparse expects a sparse checkpoint, got num_experts=0"
-            ))
-        },
-        _ => Ok(()),
-    }
 }
 
 fn all_lane_block_cache_capacity(
@@ -181,40 +138,6 @@ fn all_lane_block_cache_capacity(
             .map_err(|_| log_err_internal!("qwen3.5 all-lane GQA page count must fit usize"))?,
         num_gdn_pages_per_main_block,
     )
-}
-
-fn build_model(
-    kind: ModelKind,
-    config: &Qwen35Config,
-    executor_config: Qwen35ExecutorConfig,
-) -> Result<Qwen35Executor> {
-    let hf_model_dir = config.hf_model_dir();
-    let init_result = (|| {
-        match config.model_mode() {
-            Qwen35ModelMode::Vanilla => init_qwen_3_5_model(hf_model_dir, executor_config),
-            Qwen35ModelMode::MTP {
-                model_dir,
-                num_spec_tokens,
-            } => init_qwen_3_5_model_with_mtp(hf_model_dir, model_dir, *num_spec_tokens, executor_config),
-            Qwen35ModelMode::DFlash2 {
-                model_dir,
-                num_spec_tokens,
-            } => {
-                let num_spec_tokens = match num_spec_tokens {
-                    Some(count) => *count,
-                    None => init_qwen3x_dflash2_config(model_dir)?.num_spec_tokens(),
-                };
-                init_qwen_3_5_model_with_dflash2(hf_model_dir, model_dir, num_spec_tokens, executor_config)
-            },
-        }
-    })();
-    init_result.map_err(|error| {
-        log_err_internal!(
-            "unable to initialize {} model from {hf_model_dir:?} in mode {:?}: {error}",
-            kind.label(),
-            config.model_mode(),
-        )
-    })
 }
 
 fn build_runtime_config(
@@ -259,11 +182,6 @@ fn build_runtime_config(
         cache_lanes,
     };
     Ok(runtime_config)
-}
-
-fn load_model_config(hf_model_dir: &std::path::Path) -> Result<Qwen35ModelConfig> {
-    init_qwen35_model_config(hf_model_dir)
-        .map_err(|error| log_err_unavailable!("unable to read qwen3.5 model config from {hf_model_dir:?}: {error}"))
 }
 
 #[cfg(test)]

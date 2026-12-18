@@ -34,6 +34,8 @@ Use these sections for common tasks:
 | `inference-runtime-core/src/chat_template/` | Checkpoint-authoritative template, compiled with `hf-chat-template` |
 | `codec/qwen.rs` | Qwen prompt composition and response grammar |
 | Qwen3-ASR service | Immutable `Qwen3ASRService` and checkpoint tokenizer |
+| `bin/qwen_server/loader/` | One loader for each model family reads the checkpoint directory and builds the codec or ASR service and the model executor |
+| `bin/qwen_server/*.rs` | Server settings, runtime sizing, and serving with the loaded model |
 
 Standalone `chat_template.jinja` takes priority over the tokenizer-config inline template.
 Text servers share one immutable `QwenCodec` and tokenizer.

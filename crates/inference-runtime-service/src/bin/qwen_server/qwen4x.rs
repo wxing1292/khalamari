@@ -3,20 +3,16 @@ use std::sync::Arc;
 use clap::Parser;
 use inference_executor_core::model::ReplayableDecoderModel;
 use inference_executor_metal::model::qwen::v4_x::Qwen4xExecutorConfig;
-use inference_executor_metal::model::qwen::v4_x::init_qwen4x_model;
-use inference_executor_metal::model::qwen::v4_x::init_qwen4x_model_with_mtp;
 use inference_runtime_core::Result;
 use inference_runtime_core::config::CacheLaneRuntimeConfig;
 use inference_runtime_core::config::RuntimeConfig;
-use inference_runtime_core::log_err_unavailable;
 use inference_runtime_core::log_info_invalid_argument;
 use inference_runtime_core::runtime::resource::processor::ResourceProcessors;
 use inference_runtime_launcher::args::Qwen35Args;
 
-use crate::codec::qwen::QwenCodec;
 use crate::executor::ReplayableModelExecutors;
 use crate::qwen_server::config::Qwen35Config;
-use crate::qwen_server::config::Qwen35ModelMode;
+use crate::qwen_server::loader;
 use crate::qwen_server::sizing::block_cache_capacity;
 use crate::qwen_server::sizing::context_window;
 use crate::rpc::RPCService;
@@ -40,10 +36,6 @@ fn run_inner<const L: usize>() -> Result<()> {
         "Qwen4x worker specialization must match the configured cache lanes"
     );
     config.telemetry_config().init();
-    let codec = Arc::new(
-        QwenCodec::load(config.hf_model_dir())
-            .map_err(|error| log_err_unavailable!("unable to load Qwen4x codec: {error}"))?,
-    );
     let scheduler = config.scheduler_config();
     let executor_config = Qwen4xExecutorConfig {
         max_requests: config.max_running_requests(),
@@ -52,17 +44,8 @@ fn run_inner<const L: usize>() -> Result<()> {
         num_cache_pages: config.num_cache_pages(),
         num_tokens_per_block: TOKENS_PER_CACHE_BLOCK,
     };
-    let model = match config.model_mode() {
-        Qwen35ModelMode::Vanilla => init_qwen4x_model(config.hf_model_dir(), executor_config),
-        Qwen35ModelMode::MTP {
-            model_dir,
-            num_spec_tokens,
-        } => init_qwen4x_model_with_mtp(config.hf_model_dir(), model_dir, *num_spec_tokens, executor_config),
-        Qwen35ModelMode::DFlash2 { .. } => {
-            return Err(log_info_invalid_argument!("Qwen4x does not support DFlash2 yet"));
-        },
-    }
-    .map_err(|error| log_err_unavailable!("unable to initialize Qwen4x: {error}"))?;
+    let loader::qwen4x::Model { codec, executor: model } =
+        loader::qwen4x::load(config.hf_model_dir(), config.model_mode(), executor_config)?;
     let mut lane_pages = vec![(model.num_kv_page_ids_per_block(), model.num_state_page_ids_per_block())];
     lane_pages.extend(model.num_mtp_page_ids_per_block());
     let (kv, state) = lane_pages.iter().try_fold((0usize, 0usize), |(kv, state), &(k, s)| {

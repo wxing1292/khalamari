@@ -4,18 +4,15 @@ use clap::Parser;
 use inference_executor_core::model::ReplayableDecoderModel;
 use inference_executor_metal::model::qwen::v3::executor::Qwen3Executor;
 use inference_executor_metal::model::qwen::v3::executor::Qwen3ExecutorConfig;
-use inference_executor_metal::model::qwen::v3::executor::init_qwen_3_model;
 use inference_runtime_core::Result;
 use inference_runtime_core::config::CacheLaneRuntimeConfig;
 use inference_runtime_core::config::RuntimeConfig;
-use inference_runtime_core::log_err_internal;
-use inference_runtime_core::log_err_unavailable;
 use inference_runtime_core::runtime::resource::processor::ResourceProcessors;
 use inference_runtime_launcher::args::Qwen3Args;
 
-use crate::codec::qwen::QwenCodec;
 use crate::executor::ReplayableModelExecutors;
 use crate::qwen_server::config::Qwen3Config;
+use crate::qwen_server::loader;
 use crate::qwen_server::sizing::block_cache_capacity;
 use crate::qwen_server::sizing::context_window;
 use crate::rpc::RPCService;
@@ -38,16 +35,9 @@ fn run_inner() -> Result<()> {
     config.telemetry_config().init();
     let startup_span = tracing::info_span!("qwen-startup", model = "qwen3").entered();
 
-    tracing::info!("loading Qwen codec");
-    let qwen_codec = Arc::new(QwenCodec::load(config.hf_model_dir()).map_err(|error| {
-        log_err_unavailable!("unable to load Qwen codec from {:?}: {error}", config.hf_model_dir())
-    })?);
-    tracing::info!("Qwen codec loaded");
-
     let scheduler_config = config.scheduler_config();
     let num_cache_pages = config.num_cache_pages();
     let max_running_requests = config.max_running_requests();
-    tracing::info!("initializing model executor");
     let executor_config = Qwen3ExecutorConfig {
         max_requests: max_running_requests,
         max_tokens: scheduler_config.max_tokens,
@@ -55,13 +45,7 @@ fn run_inner() -> Result<()> {
         num_cache_pages,
         num_tokens_per_block: TOKENS_PER_CACHE_BLOCK,
     };
-    let model = init_qwen_3_model(config.hf_model_dir(), executor_config).map_err(|error| {
-        log_err_internal!(
-            "unable to initialize qwen3 Main model from {:?}: {error}",
-            config.hf_model_dir()
-        )
-    })?;
-    tracing::info!("model executor initialized");
+    let loader::qwen3::Model { codec, executor: model } = loader::qwen3::load(config.hf_model_dir(), executor_config)?;
 
     let runtime_config = build_runtime_config(&config, &model)?;
     let num_spec_tokens = model.num_spec_tokens();
@@ -98,7 +82,7 @@ fn run_inner() -> Result<()> {
     serve_replay_model::<TOKENS_PER_CACHE_BLOCK, 1, _>(
         config.grpc_listen_addr(),
         config.http_listen_addr(),
-        RPCService::Messages(qwen_codec),
+        RPCService::Messages(codec),
         Arc::new(ResourceProcessors::new()),
         runtime_config,
         scheduler_config,

@@ -6,17 +6,15 @@ use inference_executor_core::model::ReplayableDecoderModel;
 use inference_executor_core::model::qwen::v3_asr::QWEN3_ASR_AUDIO_RESOURCE_TYPE;
 use inference_executor_metal::model::qwen::v3::executor::Qwen3Executor;
 use inference_executor_metal::model::qwen::v3::executor::Qwen3ExecutorConfig;
-use inference_executor_metal::model::qwen::v3::executor::init_qwen3_asr_model;
 use inference_runtime_core::Result;
 use inference_runtime_core::config::CacheLaneRuntimeConfig;
 use inference_runtime_core::config::RuntimeConfig;
-use inference_runtime_core::log_err_internal;
 use inference_runtime_core::runtime::resource::processor::ResourceProcessors;
 use inference_runtime_launcher::args::Qwen3ASRArgs;
 
-use crate::asr::Qwen3ASRService;
 use crate::executor::ReplayableModelExecutors;
 use crate::qwen_server::config::Qwen3ASRConfig;
+use crate::qwen_server::loader;
 use crate::qwen_server::sizing::block_cache_capacity;
 use crate::qwen_server::sizing::context_window;
 use crate::rpc::RPCService;
@@ -39,8 +37,12 @@ fn run_inner() -> Result<()> {
     let scheduler_config = config.scheduler_config();
     let num_cache_pages = config.num_cache_pages();
     let max_running_requests = config.max_running_requests();
-    tracing::info!("initializing model executor");
-    let loaded = init_qwen3_asr_model(
+    let loader::qwen3_asr::Model {
+        service: asr,
+        executor,
+        audio_processor,
+        resource_arena: _resource_arena,
+    } = loader::qwen3_asr::load(
         config.hf_model_dir(),
         Qwen3ExecutorConfig {
             max_requests: max_running_requests,
@@ -49,27 +51,15 @@ fn run_inner() -> Result<()> {
             num_cache_pages,
             num_tokens_per_block: TOKENS_PER_CACHE_BLOCK,
         },
-    )
-    .map_err(|error| {
-        log_err_internal!(
-            "unable to initialize Qwen3-ASR model from {:?}: {error}",
-            config.hf_model_dir()
-        )
-    })?;
-    tracing::info!("model executor initialized");
+    )?;
 
-    let runtime_config = build_runtime_config(&config, &loaded.executor)?;
-    let asr = Arc::new(Qwen3ASRService::load(
-        config.hf_model_dir(),
-        loaded.executor.asr_model_config().clone(),
-        Arc::clone(&loaded.audio_processor),
-    )?);
+    let runtime_config = build_runtime_config(&config, &executor)?;
     let mut resource_processors = ResourceProcessors::new();
-    let encoder_executors: Vec<Arc<dyn EncoderExecutorLifecycle>> = vec![loaded.audio_processor.encoder_executor()];
-    resource_processors.register(QWEN3_ASR_AUDIO_RESOURCE_TYPE, loaded.audio_processor);
+    let encoder_executors: Vec<Arc<dyn EncoderExecutorLifecycle>> = vec![audio_processor.encoder_executor()];
+    resource_processors.register(QWEN3_ASR_AUDIO_RESOURCE_TYPE, audio_processor);
     let cache_lane = runtime_config.cache_lane(0);
     tracing::info!(
-        model_mode = loaded.executor.model_mode(),
+        model_mode = executor.model_mode(),
         grpc_listen_addr = %config.grpc_listen_addr(),
         http_listen_addr = %config.http_listen_addr(),
         num_cache_pages,
@@ -94,7 +84,7 @@ fn run_inner() -> Result<()> {
         Arc::new(resource_processors),
         runtime_config,
         scheduler_config,
-        ReplayableModelExecutors::new(loaded.executor, encoder_executors),
+        ReplayableModelExecutors::new(executor, encoder_executors),
     )
 }
 
